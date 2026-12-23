@@ -114,11 +114,11 @@ class AnswerFlow(Flow[AnswerState]):
 
     @listen("nothing_found")
     def report_nothing_found(self) -> GroundedAnswer:
-        return GroundedAnswer(answer=NOT_FOUND, citations=[])
+        return GroundedAnswer(answer=NOT_FOUND, found=False, citations=[])
 
     @listen("not_verified")
     def report_not_verified(self) -> GroundedAnswer:
-        return GroundedAnswer(answer=NOT_VERIFIED, citations=[])
+        return GroundedAnswer(answer=NOT_VERIFIED, found=False, citations=[])
 
     def _feedback(self) -> str:
         if not self.state.review or not self.state.answer:
@@ -141,7 +141,7 @@ class AnswerFlow(Flow[AnswerState]):
         return _parsed(output, CrewOutput)
 
 
-def _parsed(value: Any, model: type[M]) -> M:
+def _parsed[M: BaseModel](value: Any, model: type[M]) -> M:
     if not isinstance(value, model):
         raise ModelOutputInvalid()
     return value

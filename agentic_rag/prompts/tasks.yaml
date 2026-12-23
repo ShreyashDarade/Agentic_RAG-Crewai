@@ -92,7 +92,7 @@ write_answer:
     3. Match the length to the question: one or two sentences for a simple fact, a short paragraph or a list when it has
        several parts or steps.
     4. If the facts cover only part of the question, answer that part and say in one sentence what the documents do not
-       state. If they do not answer it at all, say so and leave the citations empty.
+       state. If they answer no part of it, say so, set "found" to false and leave the citations empty.
     5. If facts contradict each other, give both versions and say that the documents disagree.
     6. Put the ids of the chunks you relied on in "citations", and only there: no ids or brackets in the answer text.
        Cite a chunk only if a statement in your answer comes from it.

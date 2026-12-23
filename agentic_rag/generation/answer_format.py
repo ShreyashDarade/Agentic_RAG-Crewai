@@ -54,7 +54,13 @@ class Evidence(BaseModel):
 
 class GroundedAnswer(BaseModel):
     answer: str = Field(description="The answer, without chunk ids in the text.")
+    found: bool = Field(description="False if the documents answer no part of the question, true otherwise.")
     citations: list[str] = Field(description="The id of every chunk the answer relies on; empty if none.")
+
+    @property
+    def sources(self) -> tuple[str, ...]:
+        """The citations, unless nothing was found: models then tend to cite what they read in vain."""
+        return tuple(self.citations) if self.found else ()
 
 
 class Review(BaseModel):
@@ -102,7 +108,7 @@ def contains_quote(text: str, quote: str) -> bool:
     return bool(parts)
 
 
-def parse_output(output: TaskOutput | LiteAgentOutput, model: type[M]) -> M | None:
+def parse_output[M: BaseModel](output: TaskOutput | LiteAgentOutput, model: type[M]) -> M | None:
     """The structured result of a task. After a tool call CrewAI passes a guardrail the JSON text, not the object."""
     if isinstance(output.pydantic, model):
         return output.pydantic
