@@ -1,0 +1,6 @@
+*
+!agentic_rag
+!pyproject.toml
+!uv.lock
+!README.md
+**/__pycache__

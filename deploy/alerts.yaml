@@ -1,0 +1,38 @@
+# Prometheus alerting rules. Every expression uses a metric the API exposes on /metrics.
+groups:
+  - name: agentic-rag
+    rules:
+      - alert: NoServer
+        expr: absent(up{job="agentic-rag"} == 1)
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: No API server is running. }
+      - alert: DependencyDown
+        expr: min by (dependency) (agentic_rag_dependency_up) == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.dependency }} is not available." }
+      - alert: ManyErrors
+        expr: >
+          sum(rate(agentic_rag_http_request_duration_seconds_count{status="5xx"}[5m]))
+          / sum(rate(agentic_rag_http_request_duration_seconds_count[5m])) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: More than 5% of requests fail. }
+      - alert: SlowAnswers
+        expr: >
+          histogram_quantile(0.95, sum by (le)
+          (rate(agentic_rag_http_request_duration_seconds_bucket{handler="/v1/query"}[10m]))) > 30
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: One answer in twenty takes longer than 30 seconds. }
+      - alert: SheddingLoad
+        expr: sum(rate(agentic_rag_load_shed_total[5m])) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: Requests are refused because the servers are full. Add API replicas. }
+      - alert: QueueGrowing
+        expr: max(agentic_rag_queue_depth) > 100
+        for: 15m
+        labels: { severity: warning }
+        annotations: { summary: More than 100 uploads are waiting. Add workers. }
