@@ -167,7 +167,7 @@ def _document_path(document_id: str) -> str:
     return "/v1/documents/" + quote(document_id, safe="")
 
 
-def _parse(model: type[M], response: httpx.Response) -> M:
+def _parse[M: BaseModel](model: type[M], response: httpx.Response) -> M:
     try:
         return model.model_validate_json(response.content)
     except ValidationError as exc:

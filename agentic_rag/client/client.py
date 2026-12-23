@@ -47,7 +47,7 @@ _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 ENV_API_KEY = "AGENTIC_RAG_API_KEY"
 
 
-def _validated(build: Callable[[], T]) -> T:
+def _validated[T](build: Callable[[], T]) -> T:
     """Build a request model; invalid input raises ``ValidationFailed`` exactly like the server does."""
     try:
         return build()

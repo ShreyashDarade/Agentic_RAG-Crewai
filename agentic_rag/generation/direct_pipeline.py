@@ -46,4 +46,4 @@ class DirectPipeline:
             raise map_provider_error(exc, ModelFailed) from exc
         if not isinstance(reply, GroundedAnswer):
             raise ModelOutputInvalid()
-        return PipelineAnswer(text=reply.answer, cited_chunk_ids=tuple(reply.citations), retrieved=tuple(shown))
+        return PipelineAnswer(text=reply.answer, cited_chunk_ids=reply.sources, retrieved=tuple(shown))

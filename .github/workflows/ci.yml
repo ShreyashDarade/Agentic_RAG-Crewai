@@ -30,9 +30,10 @@ jobs:
       - run: uv run --no-sync mypy
       - run: uv run --no-sync lint-imports
       - name: Known vulnerabilities in the dependencies
+        # Ignored: Pillow's ImageMath can crash on a crafted image and has no fix yet. Nothing here uses ImageMath.
         run: |
           uv export --locked --no-dev --no-emit-project --no-hashes -o requirements.txt
-          uv run --no-sync pip-audit -r requirements.txt --no-deps --disable-pip
+          uv run --no-sync pip-audit -r requirements.txt --no-deps --disable-pip --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   system:
     name: the whole system with real Milvus and Redis

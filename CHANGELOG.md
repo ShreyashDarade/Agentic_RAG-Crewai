@@ -16,6 +16,7 @@ set a new collection name and upload the documents again.
 - `Client.http(url)` is now `Client(url)`.
 - The HTTP metrics have new labels: `handler`, `method` and `status`.
 - The default model is `gpt-5.4-mini`.
+- Python 3.12 or newer is required: a library that reads HTML has no security fix for 3.11.
 - Renamed settings: `RERANKER` and `USE_RERANKER` are one switch, `USE_RERANKER`; `PIPELINE_MAX_TOKENS` is
   `MAX_ANSWER_TOKENS`; `CREWAI_MAX_CONTEXT_CHARS` is `MAX_CONTEXT_CHARS`.
 

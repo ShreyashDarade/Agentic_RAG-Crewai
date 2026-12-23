@@ -60,9 +60,9 @@ class CrewPipeline:
             },
         )
         # The sources a reader needs are the chunks behind the verified facts, not everything that was searched.
-        proven = {fact.chunk_id for fact in flow.state.facts} | set(answer.citations)
+        proven = {fact.chunk_id for fact in flow.state.facts} | set(answer.sources)
         return PipelineAnswer(
             text=answer.answer,
-            cited_chunk_ids=tuple(answer.citations),
+            cited_chunk_ids=answer.sources,
             retrieved=tuple(hit for chunk_id, hit in session.seen.items() if chunk_id in proven),
         )
