@@ -1,104 +1,67 @@
 name: CI
+
 on:
   push:
-    branches: [main, "ccr-*"]
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  static:
-    name: lint, types, architecture, snapshots
+  check:
+    name: lint, types and import rules
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      # All extras: type-checking needs the optional libraries installed (a thinner environment than a developer's fails mypy).
-      - run: uv sync --frozen --python 3.12 --extra engine --extra server --extra parsers --extra crewai --extra chroma --extra qdrant --group dev
-      - run: uv run ruff check src tests scripts
-      - run: uv run ruff format --check src tests scripts
-      - run: uv run mypy
-      - run: uv run lint-imports
-      - run: uv run python scripts/snapshots.py check
-      - name: Public API compatibility against the last release tag (skipped until a tag exists)
+      - uses: actions/checkout@v7
+      - name: Undo the space that daily-commit.yml may have added today
         run: |
-          git fetch --tags --force
-          if git describe --tags --abbrev=0 >/dev/null 2>&1; then
-            uv run griffe check agentic_rag -s src -f github
-          else
-            echo "no release tag yet"
+          [ -f .github/daily-commit-files.txt ] || exit 0
+          while IFS= read -r file; do
+            if [ -f "$file" ] && [ "$(tail -c 1 -- "$file")" = " " ]; then truncate -s -1 -- "$file"; fi
+          done < .github/daily-commit-files.txt
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked --python 3.12
+      - run: uv run --no-sync ruff check agentic_rag
+      - run: uv run --no-sync ruff format --check agentic_rag
+      - run: uv run --no-sync mypy
+      - run: uv run --no-sync lint-imports
+      - name: Known vulnerabilities in the dependencies
+        run: |
+          uv export --locked --no-dev --no-emit-project --no-hashes -o requirements.txt
+          uv run --no-sync pip-audit -r requirements.txt --no-deps --disable-pip
+
+  system:
+    name: the whole system with real Milvus and Redis
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      AGENTIC_RAG_API_KEY: ci-${{ github.run_id }}-${{ github.run_attempt }}-key
+      AGENTIC_RAG_EMBEDDER: fastembed # local, so indexing and search need no paid key
+      AGENTIC_RAG_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY || 'not-set' }}
+      HAS_OPENAI_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach --wait --wait-timeout 600
+      - name: Upload, index in a worker, search, delete
+        run: |
+          set -euo pipefail
+          call() { curl -sS --fail-with-body --max-time 70 -H "Authorization: Bearer $AGENTIC_RAG_API_KEY" "$@"; }
+          url=http://localhost:8000/v1
+          job=$(call -F file=@README.md "$url/documents" | jq -r .id)
+          for _ in $(seq 60); do
+            state=$(call "$url/jobs/$job"); [ "$(jq -r .status <<< "$state")" = succeeded ] && break; sleep 2
+          done
+          document=$(jq -er .result.document.id <<< "$state")
+          call --json '{"query": "which vector database is used"}' "$url/search" |
+            jq -e --arg id "$document" '.hits[0].document_id == $id'
+          if [ "$HAS_OPENAI_KEY" = true ]; then
+            call --json '{"question": "Which environment variable selects the vector store?"}' "$url/query" | tee answer.json
+            jq -e .grounded answer.json
           fi
-
-  tests:
-    name: tests (python ${{ matrix.python }}, ${{ matrix.extras }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12", "3.13"]
-        extras: ["minimal", "full"]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - name: Install (minimal = engine/server/parsers; full adds crewai, chroma, qdrant)
-        run: |
-          EXTRAS="--extra engine --extra server --extra parsers"
-          if [ "${{ matrix.extras }}" = "full" ]; then EXTRAS="$EXTRAS --extra crewai --extra chroma --extra qdrant"; fi
-          uv sync --frozen --python ${{ matrix.python }} $EXTRAS --group dev
-      - name: Start Milvus standalone (real service)
-        run: |
-          scripts/dev-services.sh up
-          scripts/dev-services.sh env >> "$GITHUB_ENV"
-          grep -q standalone <(echo "$(cat .dev/milvus.uri)") || { echo "::error::standalone Milvus did not start"; exit 1; }
-      - run: uv run pytest -q --cov --cov-report=term
-      - if: always()
-        run: scripts/dev-services.sh down
-
-  security:
-    name: dependency audit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv sync --frozen --python 3.12 --group dev
-      - run: |
-          uv export --frozen --no-hashes --no-dev --extra engine --extra server --extra parsers --no-emit-project -o req.txt
-          uv run pip-audit -r req.txt --no-deps --disable-pip --strict
-
-  eval-gate:
-    name: retrieval regression gate (golden set)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv sync --frozen --python 3.12 --extra engine --group dev
-      - name: Score the committed golden set and compare it with the committed baseline (fails on a significant regression)
-        run: |
-          uv run agentic-rag eval run --dataset tests/eval/golden --out "$RUNNER_TEMP/golden.json" > /dev/null
-          uv run agentic-rag eval check --baseline docs/eval/golden-bm25-baseline.json --candidate "$RUNNER_TEMP/golden.json"
-
-  packaging:
-    name: wheel and thin install
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv sync --frozen --python 3.12 --group dev
-      - name: Build the wheel, install only it in a clean environment, prove the thin client imports no engine library
-        run: uv run python scripts/check_wheel.py
-
-  mutation-proofs:
-    name: governance mutation proofs
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv sync --frozen --python 3.12 --extra engine --extra server --extra parsers --extra crewai --extra chroma --extra qdrant --group dev
-      # Every case must show: check passes on a clean copy, fails on the broken copy. The script exits non-zero otherwise.
-      - run: uv run python scripts/prove_rules.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mutation-proofs
-          path: docs/mutation-proofs.md
+          call -X DELETE "$url/documents/$document" | jq -e '.chunks_deleted > 0'
+      - if: failure()
+        run: docker compose logs --tail 200

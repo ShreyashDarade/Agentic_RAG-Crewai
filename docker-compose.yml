@@ -1,21 +1,115 @@
-# Server plus Milvus standalone. Secrets come from the environment (see .env.example); nothing is committed.
+# The whole system on one machine: docker compose up --build --wait
+# nginx spreads requests over two API servers; two workers index uploads. Production on several machines: deploy/.
+
+x-app: &app
+  build: .
+  image: agentic-rag
+  restart: unless-stopped
+  environment:
+    AGENTIC_RAG_API_KEYS: ${AGENTIC_RAG_API_KEY:?set it in .env}
+    AGENTIC_RAG_OPENAI_API_KEY: ${AGENTIC_RAG_OPENAI_API_KEY-}
+    AGENTIC_RAG_EMBEDDER: ${AGENTIC_RAG_EMBEDDER:-openai}
+    AGENTIC_RAG_ANSWER_PIPELINE: ${AGENTIC_RAG_ANSWER_PIPELINE:-crewai}
+    AGENTIC_RAG_MILVUS_URI: http://milvus:19530
+    AGENTIC_RAG_REDIS_URL: redis://redis:6379/0
+  depends_on:
+    milvus: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
 services:
-  milvus:
-    extends:
-      file: deploy/milvus-standalone.yml
-      service: milvus
-    volumes:
-      - milvus-data:/var/lib/milvus
-  api:
-    build: .
+  gateway:
+    image: nginx:1.30-alpine
+    restart: unless-stopped
+    ports: ["8000:8000"]
+    configs: [{ source: nginx, target: /etc/nginx/conf.d/default.conf }]
     depends_on:
-      milvus:
-        condition: service_healthy
+      api: { condition: service_healthy }
+
+  api:
+    <<: *app
+    deploy: { replicas: 2 }
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/readyz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+  worker:
+    <<: *app
+    command: [agentic-rag, worker]
+    deploy: { replicas: 2 }
+
+  redis:
+    image: redis:8.12-alpine
+    restart: unless-stopped
+    # Queued jobs survive a restart. When memory is full, the entries closest to expiry go first: cached answers live
+    # an hour, uploads that wait for a worker a day.
+    command: [redis-server, --appendonly, "yes", --maxmemory, 1gb, --maxmemory-policy, volatile-ttl]
+    volumes: ["redis:/data"]
+    healthcheck: { test: [CMD, redis-cli, ping], interval: 5s, timeout: 3s, retries: 10 }
+
+  milvus:
+    image: milvusdb/milvus:v3.0.8
+    restart: unless-stopped
+    user: root # the image's own user cannot write to a new volume
+    command: [milvus, run, standalone]
+    security_opt: ["seccomp:unconfined"]
     environment:
-      AGENTIC_RAG_API_KEYS: ${AGENTIC_RAG_API_KEYS:?set AGENTIC_RAG_API_KEYS}
-      AGENTIC_RAG_OPENAI_API_KEY: ${AGENTIC_RAG_OPENAI_API_KEY:?set AGENTIC_RAG_OPENAI_API_KEY}
-      AGENTIC_RAG_MILVUS_URI: http://milvus:19530
-    ports:
-      - "8000:8000"
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local
+      DEPLOY_MODE: STANDALONE
+    configs: [{ source: etcd, target: /milvus/configs/embedEtcd.yaml }]
+    volumes: ["milvus:/var/lib/milvus"]
+    healthcheck:
+      test: [CMD, curl, -f, http://localhost:9091/healthz]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:9090:9090"]
+    configs: [{ source: prometheus, target: /etc/prometheus/prometheus.yml }]
+    volumes:
+      - ./deploy/alerts.yaml:/etc/prometheus/alerts.yaml:ro
+      - prometheus:/prometheus
+
+configs:
+  nginx:
+    content: |
+      upstream api { server api:8000; }
+      server {
+        listen 8000;
+        client_max_body_size 26m;
+        proxy_read_timeout 65s;
+        location / {
+          proxy_pass http://api;
+          proxy_set_header Host $$host;
+          proxy_next_upstream error http_503;
+        }
+      }
+  etcd:
+    content: |
+      listen-client-urls: http://0.0.0.0:2379
+      advertise-client-urls: http://0.0.0.0:2379
+      quota-backend-bytes: 4294967296
+      auto-compaction-mode: revision
+      auto-compaction-retention: '1000'
+  prometheus:
+    content: |
+      global: { scrape_interval: 15s }
+      rule_files: [/etc/prometheus/alerts.yaml]
+      scrape_configs:
+        - job_name: agentic-rag
+          authorization: { credentials: "${AGENTIC_RAG_API_KEY}" }
+          dns_sd_configs: [{ names: [api], type: A, port: 8000 }]
+
 volumes:
-  milvus-data: {}
+  milvus:
+  prometheus:
+  redis:

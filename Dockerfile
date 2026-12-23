@@ -1,19 +1,17 @@
-# Server image. Pinned by the lock file; runs as a non-root user.
 FROM python:3.12-slim AS build
-COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 WORKDIR /app
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 COPY pyproject.toml uv.lock README.md ./
-COPY src ./src
-RUN uv sync --frozen --no-dev --extra server --extra parsers
+RUN uv sync --frozen --no-dev --no-install-project
+COPY agentic_rag ./agentic_rag
+RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim
 RUN useradd --create-home --uid 10001 app
-WORKDIR /app
-COPY --from=build /app /app
+COPY --from=build /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
-USER app
+USER 10001
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
-  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz').status==200 else 1)"
-CMD ["agentic-rag", "serve", "--host", "0.0.0.0", "--port", "8000"]
+# The same image runs the API (default) and the worker ("agentic-rag worker").
+CMD ["agentic-rag", "serve", "--host", "0.0.0.0"]

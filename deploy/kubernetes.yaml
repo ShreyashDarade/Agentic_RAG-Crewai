@@ -1,0 +1,133 @@
+# The API and the workers on Kubernetes. Both are stateless; the state is in Milvus and Redis, which this file expects
+# as highly available services (a Milvus cluster and a Redis with a replica and failover, self-hosted or managed).
+#
+#   kubectl create secret generic agentic-rag \
+#     --from-literal=AGENTIC_RAG_API_KEYS=... --from-literal=AGENTIC_RAG_OPENAI_API_KEY=... \
+#     --from-literal=AGENTIC_RAG_MILVUS_URI=... --from-literal=AGENTIC_RAG_REDIS_URL=...
+#   kubectl apply -f deploy/kubernetes.yaml
+#
+# Release: kubectl set image deployment -l app=agentic-rag "*=<registry>/agentic-rag:<version>"
+# Roll back: kubectl rollout undo deployment/agentic-rag-api deployment/agentic-rag-worker
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agentic-rag
+data:
+  AGENTIC_RAG_ANSWER_PIPELINE: crewai
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentic-rag-api
+  labels: { app: agentic-rag }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: agentic-rag, component: api }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } # a new server must be ready before an old one stops
+  template:
+    metadata:
+      labels: { app: agentic-rag, component: api }
+    spec:
+      terminationGracePeriodSeconds: 70 # longer than a request may take
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: agentic-rag, component: api }
+      containers:
+        - name: api
+          image: agentic-rag:0.2.0
+          ports: [{ name: http, containerPort: 8000 }]
+          envFrom:
+            - configMapRef: { name: agentic-rag }
+            - secretRef: { name: agentic-rag }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 2Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentic-rag-worker
+  labels: { app: agentic-rag }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: agentic-rag, component: worker }
+  template:
+    metadata:
+      labels: { app: agentic-rag, component: worker }
+    spec:
+      terminationGracePeriodSeconds: 60 # an unfinished job goes back to the queue
+      containers:
+        - name: worker
+          image: agentic-rag:0.2.0
+          args: [agentic-rag, worker]
+          envFrom:
+            - configMapRef: { name: agentic-rag }
+            - secretRef: { name: agentic-rag }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 3Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentic-rag
+spec:
+  selector: { app: agentic-rag, component: api }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: agentic-rag-api
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: { app: agentic-rag, component: api }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: agentic-rag-api
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: agentic-rag-api }
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: agentic-rag-worker
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: agentic-rag-worker }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }

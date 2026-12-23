@@ -1,0 +1,76 @@
+name: Daily commit
+
+# One run adds a single space to the end of 10 to 20 random files and records their names in STATE_FILE.
+# The next run removes exactly those spaces and deletes STATE_FILE. The state file, not the calendar, decides which
+# half runs, so a skipped or repeated run never leaves a stray space behind.
+
+on:
+  schedule:
+    - cron: "30 0 * * *" # 06:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-commit
+  cancel-in-progress: false
+
+env:
+  STATE_FILE: .github/daily-commit-files.txt
+
+jobs:
+  toggle-space:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Add or remove the space, commit and push
+        env:
+          BRANCH: ${{ github.event.repository.default_branch }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          git config user.name "$ACTOR"
+          git config user.email "$ACTOR@users.noreply.github.com"
+
+          ends_with_space() { [ "$(tail -c 1 -- "$1" | od -An -tx1 | tr -d ' \n')" = "20" ]; }
+
+          # Tracked, non-empty text files. Workflows are left out because GITHUB_TOKEN may not push changes to them;
+          # the lock file because it is generated. A file that already ends with a space is skipped, so the next run
+          # only ever removes a space that this one added.
+          add_space() {
+            local wanted count=0
+            wanted=$(shuf -i 10-20 -n 1)
+            git grep -Il '' -- . ':!.github' ':!uv.lock' | shuf > "$RUNNER_TEMP/candidates"
+            while [ "$count" -lt "$wanted" ] && IFS= read -r file; do
+              if ends_with_space "$file"; then continue; fi
+              printf ' ' >> "$file"
+              printf '%s\n' "$file" >> "$STATE_FILE"
+              count=$((count + 1))
+            done < "$RUNNER_TEMP/candidates"
+            message="chore: add a trailing space to $count files"
+          }
+
+          remove_space() {
+            while IFS= read -r file; do
+              if [ -f "$file" ] && ends_with_space "$file"; then truncate -s -1 -- "$file"; fi
+            done < "$STATE_FILE"
+            message="chore: remove the trailing space from $(wc -l < "$STATE_FILE") files"
+            rm -- "$STATE_FILE"
+          }
+
+          # If someone pushes in the meantime, start again from their version instead of merging.
+          for attempt in 1 2 3; do
+            git fetch --quiet origin "$BRANCH"
+            git reset --quiet --hard "origin/$BRANCH"
+            if [ -f "$STATE_FILE" ]; then remove_space; else add_space; fi
+            git add --all
+            git commit --quiet -m "$message"
+            if git push --quiet origin "HEAD:$BRANCH"; then echo "$message"; exit 0; fi
+            echo "push rejected (attempt $attempt)"; sleep $((attempt * 5))
+          done
+          echo "::error::could not push after 3 attempts"; exit 1
