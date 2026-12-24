@@ -86,3 +86,4 @@ class DocumentSearchTool(BaseTool):
 
     def _run(self, query: str) -> str:
         return self._session.search_from_worker_thread(query)
+ 
