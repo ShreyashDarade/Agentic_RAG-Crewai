@@ -43,4 +43,3 @@ def install_error_handlers(app: FastAPI, metrics: Metrics) -> None:
     @app.exception_handler(HTTPException)
     async def on_http_error(request: Request, exc: HTTPException) -> JSONResponse:
         return problem_response(_BY_STATUS.get(exc.status_code, ValidationFailed)(), metrics)
- 

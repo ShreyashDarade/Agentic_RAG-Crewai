@@ -55,4 +55,3 @@ def _crewai_llm(settings: Settings) -> BaseLLM:
         raise ConfigurationError(
             "this model needs an optional CrewAI provider package, for example crewai[anthropic] or crewai[litellm]"
         ) from exc
- 

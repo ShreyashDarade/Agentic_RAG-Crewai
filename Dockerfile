@@ -15,4 +15,3 @@ USER 10001
 EXPOSE 8000
 # The same image runs the API (default) and the worker ("agentic-rag worker").
 CMD ["agentic-rag", "serve", "--host", "0.0.0.0"]
- 
