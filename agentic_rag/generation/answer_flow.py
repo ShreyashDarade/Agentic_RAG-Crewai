@@ -145,3 +145,4 @@ def _parsed[M: BaseModel](value: Any, model: type[M]) -> M:
     if not isinstance(value, model):
         raise ModelOutputInvalid()
     return value
+ 

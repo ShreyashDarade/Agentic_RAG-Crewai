@@ -102,3 +102,4 @@ def _single(vectors: list[list[float]]) -> list[float]:
     if len(vectors) != 1:
         raise EmbeddingFailed("the provider returned the wrong number of embeddings")
     return vectors[0]
+ 

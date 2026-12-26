@@ -222,3 +222,4 @@ def _search_hit(hit: ScoredChunk) -> SearchHit:
         score=hit.score,
         page=hit.chunk.page,
     )
+ 
