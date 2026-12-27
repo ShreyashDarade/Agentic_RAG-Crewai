@@ -66,4 +66,3 @@ class CrewPipeline:
             cited_chunk_ids=answer.sources,
             retrieved=tuple(hit for chunk_id, hit in session.seen.items() if chunk_id in proven),
         )
- 

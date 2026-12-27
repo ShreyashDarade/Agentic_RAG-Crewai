@@ -228,4 +228,3 @@ def _literal(identifiers: Iterable[str]) -> str:
     if not all(_IDENTIFIER.fullmatch(value) for value in values):
         raise ValidationFailed("an identifier contains characters that are not allowed")
     return "[" + ", ".join(f'"{value}"' for value in values) + "]"
- 
