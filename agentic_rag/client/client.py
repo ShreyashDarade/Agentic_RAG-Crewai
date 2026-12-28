@@ -287,3 +287,4 @@ def _inside_event_loop() -> bool:
 def _stop_portal(loop: Any, portal: BlockingPortal) -> None:
     portal.call(portal.stop, True)
     loop.__exit__(None, None, None)
+ 

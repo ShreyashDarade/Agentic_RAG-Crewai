@@ -47,3 +47,4 @@ class DirectPipeline:
         if not isinstance(reply, GroundedAnswer):
             raise ModelOutputInvalid()
         return PipelineAnswer(text=reply.answer, cited_chunk_ids=reply.sources, retrieved=tuple(shown))
+ 

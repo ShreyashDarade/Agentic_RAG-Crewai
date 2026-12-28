@@ -186,3 +186,4 @@ def _error(response: httpx.Response, request_id: str) -> RagError:
         return error
     status = response.status_code
     return RagStatusError(server_code=f"HTTP_{status}", status=status, request_id=request_id)
+ 

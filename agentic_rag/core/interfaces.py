@@ -93,3 +93,4 @@ class AnswerPipeline(Protocol):
     async def answer(
         self, question: str, *, top_k: int, document_ids: Sequence[str] | None = None
     ) -> PipelineAnswer: ...
+ 
