@@ -69,4 +69,3 @@ class SharedCache:
 
     async def aclose(self) -> None:
         await self._cache.close()
- 

@@ -107,4 +107,3 @@ async def _readiness(request: Request, engine: RagEngine) -> ReadyResponse:
     if not report.ready:
         logger.warning("not ready", extra={"checks": report.checks})
     return report
- 

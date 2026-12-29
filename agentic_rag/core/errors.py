@@ -382,4 +382,3 @@ def error_from_problem(body: Mapping[str, Any], *, status: int | None = None) ->
         title=body.get("title") if isinstance(body.get("title"), str) else None,
         **common,
     )
- 

@@ -56,4 +56,3 @@ def _exit_with(error: ConfigurationError) -> None:
 
 if __name__ == "__main__":
     app()
- 
