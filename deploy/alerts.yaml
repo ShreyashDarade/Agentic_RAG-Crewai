@@ -36,3 +36,4 @@ groups:
         for: 15m
         labels: { severity: warning }
         annotations: { summary: More than 100 uploads are waiting. Add workers. }
+ 

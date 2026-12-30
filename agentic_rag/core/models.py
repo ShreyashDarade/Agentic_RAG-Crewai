@@ -55,3 +55,4 @@ class PipelineAnswer:
     text: str
     cited_chunk_ids: tuple[str, ...]
     retrieved: tuple[ScoredChunk, ...]
+ 
