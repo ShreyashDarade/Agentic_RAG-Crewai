@@ -40,4 +40,3 @@ def configure_logging(level: str, *, as_json: bool) -> None:
     # The access log is ours: uvicorn's and httpx's lines contain raw paths and query strings.
     for noisy in ("uvicorn.access", "httpx"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
- 

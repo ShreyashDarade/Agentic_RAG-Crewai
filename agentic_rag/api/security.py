@@ -32,4 +32,3 @@ def require_api_key(request: Request, _: Annotated[HTTPAuthorizationCredentials 
     """A second check behind ``ApiKeyMiddleware``; it also adds the scheme to the OpenAPI document."""
     if not is_authorized(request.app.state.settings, request.headers.get("authorization")):
         raise AuthenticationFailed()
- 

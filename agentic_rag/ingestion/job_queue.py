@@ -147,4 +147,3 @@ def _failed(job_id: str, error: RagError) -> Job:
 
 def _is_transient(exc: BaseException) -> bool:
     return isinstance(exc, RagError) and exc.http_status in _TRANSIENT
- 
