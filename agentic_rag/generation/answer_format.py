@@ -120,3 +120,4 @@ def parse_output[M: BaseModel](output: TaskOutput | LiteAgentOutput, model: type
 
 def _letters(text: str) -> str:
     return _NOT_A_WORD.sub("", html.unescape(text).lower())
+ 

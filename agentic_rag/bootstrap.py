@@ -108,3 +108,4 @@ def _pipeline(settings: Settings, language_model: BaseLLM, retriever: DocumentRe
     from agentic_rag.generation.direct_pipeline import DirectPipeline
 
     return DirectPipeline(language_model, retriever, max_context_chars=settings.max_context_chars)
+ 

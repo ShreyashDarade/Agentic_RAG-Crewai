@@ -196,3 +196,4 @@ def load_settings() -> Settings:
             for error in exc.errors(include_input=False, include_url=False)
         ]
         raise ConfigurationError("; ".join(problems).replace("Value error, ", "")) from None
+ 
