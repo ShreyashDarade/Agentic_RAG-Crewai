@@ -30,4 +30,3 @@ def map_provider_error(exc: Exception, failure: type[RagError]) -> RagError:
     if status in {401, 403} or "Authentication" in names or "PermissionDenied" in names:
         return ConfigurationError("the upstream provider rejected the configured credentials")
     return failure()
- 

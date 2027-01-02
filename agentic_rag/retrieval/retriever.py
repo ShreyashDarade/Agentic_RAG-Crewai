@@ -54,4 +54,3 @@ class DocumentRetriever:
         vector = await self._embedder.embed_query(query)
         await self._cache.set_model(key, _Vector(values=vector), seconds=self._cache_seconds)
         return vector
- 
